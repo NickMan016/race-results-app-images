@@ -7,9 +7,9 @@ import { v2 as cloudinary } from "cloudinary";
 import { Team } from "../types";
 
 cloudinary.config({
-  cloud_name: "dpjnmd62g",
-  api_key: "415735428159965",
-  api_secret: "Z3t_Aj_1PIjQ2V4owi6D2ocqMEg",
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
 const router = express.Router();
