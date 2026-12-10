@@ -5,11 +5,15 @@ import driverRouter from "./routes/drivers";
 import teamRouter from "./routes/teams";
 import circuitRouter from "./routes/circuits";
 import fileUpload from "express-fileupload";
+import { requireApiKeyForWrites } from "./auth";
 
 const PORT = process.env.PORT || 5000;
-const allowedOrigins = ["https://race-results.netlify.app/"];
+// Sin "/" al final: el header Origin nunca lo lleva.
+const allowedOrigins = ["https://race-results.netlify.app"];
 const localPort = 3000;
 const app = express();
+// Antes de leer el cuerpo, para que una escritura sin llave ni siquiera suba el archivo.
+app.use("/api", requireApiKeyForWrites);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(fileUpload());
