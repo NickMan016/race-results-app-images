@@ -114,7 +114,10 @@ router.put('/', async (req, res) => {
         const driver = await driverServices.updateDriver({ id, image: response.secure_url });
         res.json(driver);
     } catch (error) {
-        res.status(500).json(`No se pudo actualizar la imagen, ${error}`);
+        // Cloudinary rejects with plain objects, which print as [object Object]
+        const detail = error instanceof Error ? error.message : JSON.stringify(error);
+        console.error('PUT /api/drivers', detail);
+        res.status(500).json(`No se pudo actualizar la imagen, ${detail}`);
     }
 });
 
