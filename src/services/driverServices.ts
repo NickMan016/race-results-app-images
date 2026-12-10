@@ -55,15 +55,17 @@ export const addDriver = (newDriverEntry: Driver): Driver => {
     return newDriver;
 }
 
-export const updateDriver = (updateDriverEntry: Driver): Driver => {
-    const driversUpdate = drivers.map((driver) =>
-        driver.id === updateDriverEntry.id
-            ? { ...driver, image: updateDriverEntry.image }
-            : driver
-    );
+// Replaces the image of the driver with this id, or adds the driver if it is missing
+export const updateDriver = async (updateDriverEntry: Driver): Promise<Driver> => {
+    const driversRef = db.ref('drivers');
+    const snapshot = await driversRef.orderByChild('id').equalTo(updateDriverEntry.id).once('value');
 
-    drivers = driversUpdate;
-    fs.writeJSONSync(`${ __dirname }/drivers.json`, driversUpdate);
+    if (snapshot.exists()) {
+        const driverKey = Object.keys(snapshot.val())[0];
+        await driversRef.child(driverKey).update({ image: updateDriverEntry.image });
+    } else {
+        await driversRef.push(updateDriverEntry);
+    }
     return updateDriverEntry;
 }
 
