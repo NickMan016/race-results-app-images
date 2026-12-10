@@ -14,7 +14,8 @@ if (!clientEmail || !privateKey || !projectId) {
 
 const serviceAccount: ServiceAccount = {
   clientEmail,
-  privateKey,
+  // Hosts often store the key with literal "\n" sequences instead of line breaks
+  privateKey: privateKey.replace(/\\n/g, "\n"),
   projectId
 }
 
