@@ -42,12 +42,12 @@ export const getCircuitById = async (id: string): Promise<Circuit | null> => {
     }
 }
 
-export const addCircuit = (newCircuitEntry: Circuit): Circuit => {
+export const addCircuit = async (newCircuitEntry: Circuit): Promise<Circuit> => {
     const newCircuit = {
         ...newCircuitEntry
     }
 
-    db.ref('circuits').push(newCircuit);
+    await db.ref('circuits').push(newCircuit);
     return newCircuit;
 }
 

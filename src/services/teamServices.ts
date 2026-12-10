@@ -69,12 +69,12 @@ export const getTeamNodeById = async (id: string): Promise<string | null> => {
   }
 };
 
-export const addTeam = (newTeamEntry: Team): Team => {
+export const addTeam = async (newTeamEntry: Team): Promise<Team> => {
   const newTeam = {
     ...newTeamEntry,
   };
 
-  db.ref("teams").push(newTeam);
+  await db.ref("teams").push(newTeam);
   return newTeam;
 };
 

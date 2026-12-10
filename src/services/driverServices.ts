@@ -44,14 +44,12 @@ export const getDriverById = async (id: string): Promise<Driver | null> => {
     // return drivers.find(d => d.id === id);
 }
 
-export const addDriver = (newDriverEntry: Driver): Driver => {
+export const addDriver = async (newDriverEntry: Driver): Promise<Driver> => {
     const newDriver = {
         ...newDriverEntry
     }
 
-    db.ref('drivers').push(newDriver);
-    // drivers.push(newDriver);
-    // fs.writeJSONSync(`${ __dirname }/drivers.json`, drivers);
+    await db.ref('drivers').push(newDriver);
     return newDriver;
 }
 

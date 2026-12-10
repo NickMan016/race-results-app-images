@@ -1,16 +1,8 @@
 import express from 'express';
-import { v4 as uuidv4 } from 'uuid';
-import fs from 'fs-extra';
 // import path from 'path';
 import * as driverServices from './../services/driverServices';
-import {v2 as cloudinary} from 'cloudinary';
+import { errorDetail, getImageFile, uploadImage } from '../upload';
 import { Driver } from '../types';
-          
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
 
 const router = express.Router();
 
@@ -40,82 +32,39 @@ router.get('/:id', async (req, res) => {
 
 router.post('/', async (req, res) => {
     const id = req.body.id;
+    if (!id) {
+        res.status(400).json('Falta el id del piloto');
+        return;
+    }
+    const file = getImageFile(req, res);
+    if (file === undefined) return;
 
-    if (!req.files || Object.keys(req.files).length === 0) {
-        res.json('No se subió un archivo');
-    } else {
-        const file: any = req.files.image;
-
-        if (file.mimetype === 'image/png' || file.mimetype === 'image/jpeg') {
-            await fs.ensureDir(`${__dirname}/../../uploads/drivers`);
-
-            if (id === 'default') {
-                const filePath = `${__dirname}/../../uploads/drivers/Default.jpg`;
-                await file.mv(filePath, async (err: any) => {
-                    if (err) {
-                        res.json(`No se pudo subir el archivo, ${err}`);
-                    } else {
-                        const response = await cloudinary.uploader.upload(filePath);
-                        driverServices.addDriver({
-                            id,
-                            image: response.secure_url
-                        });
-                        
-                        res.json('Se ha subido el archivo Default');
-                    }
-                });
-            } else {
-                const image = `${uuidv4()}.${file.mimetype.split('/')[1]}`;
-                const filePath = `${__dirname}/../../uploads/drivers/${image}`;
-                await file.mv(filePath, async (err: any) => {
-                    if (err) {
-                        res.json(`No se pudo subir el archivo, ${err}`);
-                    } else {
-                        const response = await cloudinary.uploader.upload(filePath);
-                        const newDriver = driverServices.addDriver({
-                            id,
-                            image: response.secure_url
-                        });
-
-                        res.json(newDriver);
-                    }
-                });
-            }
-
-        } else {
-            res.json('El archivo no es una imagen');
-        }
+    try {
+        const image = await uploadImage(file, 'drivers');
+        const newDriver = await driverServices.addDriver({ id, image });
+        res.json(id === 'default' ? 'Se ha subido el archivo Default' : newDriver);
+    } catch (error) {
+        const detail = errorDetail(error);
+        console.error('POST /api/drivers', detail);
+        res.status(500).json(`No se pudo subir la imagen, ${detail}`);
     }
 });
 
 router.put('/', async (req, res) => {
     const id = req.body.id;
-
     if (!id) {
         res.status(400).json('Falta el id del piloto');
         return;
     }
-    if (!req.files || Object.keys(req.files).length === 0) {
-        res.status(400).json('No se subió un archivo');
-        return;
-    }
-
-    const file: any = req.files.image;
-    if (file.mimetype !== 'image/png' && file.mimetype !== 'image/jpeg') {
-        res.status(400).json('El archivo no es una imagen');
-        return;
-    }
+    const file = getImageFile(req, res);
+    if (file === undefined) return;
 
     try {
-        await fs.ensureDir(`${__dirname}/../../uploads/drivers`);
-        const filePath = `${__dirname}/../../uploads/drivers/${uuidv4()}.${file.mimetype.split('/')[1]}`;
-        await file.mv(filePath);
-        const response = await cloudinary.uploader.upload(filePath);
-        const driver = await driverServices.updateDriver({ id, image: response.secure_url });
+        const image = await uploadImage(file, 'drivers');
+        const driver = await driverServices.updateDriver({ id, image });
         res.json(driver);
     } catch (error) {
-        // Cloudinary rejects with plain objects, which print as [object Object]
-        const detail = error instanceof Error ? error.message : JSON.stringify(error);
+        const detail = errorDetail(error);
         console.error('PUT /api/drivers', detail);
         res.status(500).json(`No se pudo actualizar la imagen, ${detail}`);
     }

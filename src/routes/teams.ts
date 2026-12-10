@@ -1,16 +1,8 @@
 import express from "express";
-import { v4 as uuidv4 } from "uuid";
-import fs from "fs-extra";
 // import path from 'path';
 import * as teamServices from "./../services/teamServices";
-import { v2 as cloudinary } from "cloudinary";
+import { errorDetail, getImageFile, uploadImage } from "../upload";
 import { Team } from "../types";
-
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
 
 const router = express.Router();
 
@@ -42,119 +34,68 @@ router.get("/:id", async (req, res) => {
 
 router.post("/", async (req, res) => {
   const id = req.body.id;
+  if (!id) {
+    res.status(400).json("Falta el id de la escudería");
+    return;
+  }
+  const file = getImageFile(req, res);
+  if (file === undefined) return;
 
-  if (!req.files || Object.keys(req.files).length === 0) {
-    res.json("No se subió un archivo");
-  } else {
-    const file: any = req.files.image;
-
-    if (file.mimetype === "image/png" || file.mimetype === "image/jpeg") {
-      await fs.ensureDir(`${__dirname}/../../uploads/teams`);
-
-      if (id === "default") {
-        const filePath = `${__dirname}/../../uploads/teams/Default.png`;
-        await file.mv(filePath, async (err: any) => {
-          if (err) {
-            res.json(`No se pudo subir el archivo, ${err}`);
-          } else {
-            const response = await cloudinary.uploader.upload(filePath);
-            teamServices.addTeam({
-              id,
-              fullImage: {
-                light: "",
-              },
-              miniImage: {
-                light: response.secure_url,
-              },
-            });
-            // driverServices.addDriver({
-            //     id,
-            //     image: response.secure_url
-            // });
-
-            res.json("Se ha subido el archivo Default");
-          }
-        });
-      } else {
-        const image = `${uuidv4()}.${file.mimetype.split("/")[1]}`;
-        const filePath = `${__dirname}/../../uploads/teams/${image}`;
-        await file.mv(filePath, async (err: any) => {
-          if (err) {
-            res.json(`No se pudo subir el archivo, ${err}`);
-          } else {
-            const response = await cloudinary.uploader.upload(filePath);
-            const newTeam = teamServices.addTeam({
-              id,
-              fullImage: {
-                light: "",
-              },
-              miniImage: {
-                light: response.secure_url,
-              },
-            });
-
-            res.json(newTeam);
-          }
-        });
-      }
-    } else {
-      res.json("El archivo no es una imagen");
-    }
+  try {
+    const image = await uploadImage(file, "teams");
+    const newTeam = await teamServices.addTeam({
+      id,
+      fullImage: {
+        light: "",
+      },
+      miniImage: {
+        light: image,
+      },
+    });
+    res.json(id === "default" ? "Se ha subido el archivo Default" : newTeam);
+  } catch (error) {
+    const detail = errorDetail(error);
+    console.error("POST /api/teams", detail);
+    res.status(500).json(`No se pudo subir la imagen, ${detail}`);
   }
 });
 
 router.put("/", async (req, res) => {
   const { id, typeImage, theme } = req.body;
+  if (!id) {
+    res.status(400).json("Falta el id de la escudería");
+    return;
+  }
+  if (typeImage !== "fullImage" && typeImage !== "miniImage") {
+    res.status(400).json("typeImage debe ser fullImage o miniImage");
+    return;
+  }
+  if (theme !== "light" && theme !== "dark") {
+    res.status(400).json("theme debe ser light o dark");
+    return;
+  }
+  const file = getImageFile(req, res);
+  if (file === undefined) return;
 
-  if (!req.files || Object.keys(req.files).length === 0) {
-    res.json("No se subió un archivo");
-  } else {
-    const file: any = req.files.image;
-
-    if (file.mimetype === "image/png" || file.mimetype === "image/jpeg") {
-      const image = `${uuidv4()}.${file.mimetype.split("/")[1]}`;
-      const filePath = `${__dirname}/../../uploads/teams/${image}`;
-
-      // const team = (await teamServices.getTeamById(id)) as Team;
-      // const teamKey = (await teamServices.getTeamNodeById(id)) as string;
-      // team.miniImage.dark = "Hola";
-      // const updateTeam = await teamServices.updateTeam(teamKey, team) as Team;
-
-      // res.json(updateTeam);
-
-      await fs.ensureDir(`${__dirname}/../../uploads/teams`);
-      await file.mv(filePath, async (err: any) => {
-        if (err) {
-          res.json(`No se pudo subir el archivo, ${err}`);
-        } else {
-          const response = await cloudinary.uploader.upload(filePath);
-          const team = (await teamServices.getTeamById(id)) as Team;
-          const teamKey = (await teamServices.getTeamNodeById(id)) as string;
-          if (typeImage === "fullImage") {
-            if (theme === "light") {
-              team ? (team.fullImage.light = response.secure_url) : "";
-            } else if (theme === "dark") {
-              team ? (team.fullImage.dark = response.secure_url) : "";
-            }
-          } else if (typeImage === "miniImage") {
-            if (theme === "light") {
-              team ? (team.miniImage.light = response.secure_url) : "";
-            } else if (theme === "dark") {
-              team ? (team.miniImage.dark = response.secure_url) : "";
-            }
-          }
-
-          const updateTeam = (await teamServices.updateTeam(
-            teamKey,
-            team
-          )) as Team;
-
-          res.json(updateTeam);
-        }
-      });
-    } else {
-      res.json("El archivo no es una imagen");
+  try {
+    const teamKey = await teamServices.getTeamNodeById(id);
+    const team = await teamServices.getTeamById(id);
+    if (teamKey === null || team === null) {
+      res.status(404).json("Escudería no encontrada");
+      return;
     }
+
+    const image = await uploadImage(file, "teams");
+    const typeImageKey: "fullImage" | "miniImage" = typeImage;
+    const themeKey: "light" | "dark" = theme;
+    team[typeImageKey][themeKey] = image;
+
+    const updateTeam = await teamServices.updateTeam(teamKey, team);
+    res.json(updateTeam);
+  } catch (error) {
+    const detail = errorDetail(error);
+    console.error("PUT /api/teams", detail);
+    res.status(500).json(`No se pudo actualizar la imagen, ${detail}`);
   }
 });
 
